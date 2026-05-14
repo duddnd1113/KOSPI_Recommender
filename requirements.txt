@@ -1,0 +1,8 @@
+finance-datareader
+pykrx
+pandas
+numpy
+matplotlib
+scikit-learn
+pyyaml
+pyarrow

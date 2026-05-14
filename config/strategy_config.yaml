@@ -1,0 +1,80 @@
+project:
+  timezone: "Asia/Seoul"
+  cache_format: "parquet"
+
+data:
+  market: "KOSPI"
+  price_source_priority: ["pykrx", "fdr"]
+  start_buffer_days: 90
+  max_workers: 8
+  max_tickers: 300
+  cache_dir_raw: "data/raw"
+  cache_dir_processed: "data/processed"
+
+universe:
+  min_price: 1000
+  min_history_days: 50
+  liquidity_lookback_days: 20
+  exclude_bottom_pct_by_trading_value: 0.20
+  max_missing_ratio: 0.05
+
+features:
+  # 금요일 시가 → 목요일 종가 전략: 초단기(1~2일) 모멘텀 강조
+  returns_windows: [1, 2, 3, 5, 10]   # 1일/2일 추가
+  rsi_window: 14
+  breakout_window: 20
+  ma_fast: 5
+  ma_slow: 20
+  atr_window: 14
+  volatility_window: 20
+  spike_window: 3
+  spike_ret_1d_threshold: 0.12
+  spike_ret_3d_threshold: 0.25
+
+scoring:
+  normalization: "percentile"
+  clip_percentile_low: 0.01
+  clip_percentile_high: 0.99
+  # 4거래일 홀딩 최적화 가중치
+  weights:
+    momentum: 0.45   # 초단기 모멘텀 최우선
+    flow: 0.35       # 거래량 급증 = 기관 매수 신호
+    breakout: 0.15   # 신고가 돌파
+    risk: 0.05       # contest = 수익 극대화이므로 risk 가중치 최소화
+  # 모멘텀: 1~2일 단기 중심 + RSI + 당일 종가 위치
+  momentum_components:
+    ret_1d: 0.25     # 직전 1일 수익률 (가장 중요)
+    ret_2d: 0.20     # 직전 2일 수익률
+    ret_3d: 0.15     # 직전 3일 수익률
+    ret_5d: 0.15     # 직전 5일 수익률
+    rsi_score: 0.15  # RSI 기반 모멘텀 상태 (50~75 이상적)
+    close_position: 0.10  # 당일 종가 위치 (고가 마감일수록 매수세 강함)
+  # 플로우: 거래량 급증 최우선 (기관/외국인 유입 포착)
+  flow_components:
+    volume_surge: 0.40    # 오늘 거래량 / 20일 평균 (핵심)
+    value_ratio_5_20: 0.30
+    volume_ratio_5_20: 0.20
+    value_change_1d: 0.10
+  # 브레이크아웃: 5일/20일 신고가
+  breakout_components:
+    high_20_breakout: 0.30
+    high_5_proximity: 0.30  # 5일 신고가 근접 (단기 브레이크아웃)
+    atr_percent: 0.20
+    vol_expand: 0.20
+  risk_components:
+    spike_penalty: 1.0
+
+recommendation:
+  top_k: 5
+  asof_prefer_recent_trading_day: true
+  save_csv: true
+
+backtest:
+  top_k: 5
+  fee_bps: 0.0
+  rebalance_weekday: 3  # 목요일 분석
+  entry_weekday: 4      # 금요일 시가 매수
+  exit_weekday: 3       # 다음 목요일 종가 매도
+  equal_weight: true
+  save_csv: true
+  plot_equity_curve: true
